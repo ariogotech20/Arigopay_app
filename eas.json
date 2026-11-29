@@ -1,0 +1,33 @@
+{
+  "cli": {
+    "version": ">= 5.0.0",
+    "appVersionSource": "local"
+  },
+  "build": {
+    "preview": {
+      "autoIncrement": true,
+      "android": {
+        "buildType": "apk"
+      },
+      "channel": "preview"
+    },
+    "production": {
+      "autoIncrement": true,
+      "android": {
+        "buildType": "apk"
+      },
+      "ios": {},
+      "channel": "production"
+    }
+  },
+  "submit": {
+    "production": {
+      "ios": {
+        "ascAppId": "6832585432",
+        "ascApiKeyPath": "C:/Users/HP/Documents/arigo-keys/AuthKey_7BG53657U7.p8",
+        "ascApiKeyId": "7BG53657U7",
+        "ascApiKeyIssuerId": "668ca4c0-7f6c-449a-9888-7f2015cefab0"
+      }
+    }
+  }
+}

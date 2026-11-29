@@ -1,0 +1,42 @@
+# Dependencies and build output
+node_modules/
+.expo/
+dist/
+web-build/
+android/
+ios/
+*.apk
+*.aab
+*.ipa
+
+# Secrets and signing: never on GitHub
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.p8
+*.p12
+*.key
+*.pem
+*.mobileprovision
+credentials.json
+credentials/
+*firebase*adminsdk*.json
+google-services.json
+GoogleService-Info.plist
+
+# Patch notes and archives
+README-APP-*.txt
+*.zip
+
+# System and logs
+npm-debug.*
+yarn-error.*
+*.log
+.DS_Store
+Thumbs.db
+
+.claude/
+CLAUDE.md
+AGENTS.md
