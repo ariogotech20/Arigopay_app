@@ -9,6 +9,7 @@ import { api } from "../../api/client";
 import { money } from "../../utils/txn";
 import { shareReceipt } from "../../utils/receipt";
 import PinSheet from "../../components/PinSheet";
+import FaceCheckModal from "../../components/FaceCheckModal";
 
 const PIN_KEY = "arigo_txn_pin"; // device-encrypted, gated by biometrics for faster payments
 
@@ -22,6 +23,7 @@ export default function ConfirmTransferScreen({ navigation, route }) {
   const [method, setMethod] = useState("pin"); // "pin" | "biometric"
   const [pinOpen, setPinOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [face, setFace] = useState(null); // { pin, amount } while the face scan is open
 
   const charge = Number(tx.charge || 0);
   const total = Number(tx.amount || 0) + charge;
@@ -32,13 +34,14 @@ export default function ConfirmTransferScreen({ navigation, route }) {
     : tx.kind === "data" ? `${tx.planName || ""}${tx.network ? " • " + String(tx.network).toUpperCase() : ""}`
     : (tx.recipientTarget || "");
 
-  const execute = async (pin) => {
+  const execute = async (pin, faceToken) => {
     setBusy(true);
+    const ft = faceToken ? { face_token: faceToken } : {};
     try {
       if (tx.kind === "bank") {
         const r = await api.bankTransfer({
           bank_code: tx.bankCode, account_number: tx.accountNumber, bank_name: tx.bankName,
-          amount: Number(tx.amount), pin, narration: tx.narration || "", client_reference: "APPBNK-" + Date.now(),
+          amount: Number(tx.amount), pin, narration: tx.narration || "", client_reference: "APPBNK-" + Date.now(), ...ft,
         });
         try { await api.saveBeneficiary({ name: tx.recipientName, account_number_or_phone: tx.accountNumber, service_type: "bank", bank_name: tx.bankName, bank_code: tx.bankCode }); } catch (_) {}
         const receipt = { reference: r.reference, amount: tx.amount, fee: tx.charge, status: r.transfer_status || "processing", category: "transfer_out",
@@ -57,7 +60,7 @@ export default function ConfirmTransferScreen({ navigation, route }) {
           description: `Data ${tx.planName || ""} • ${tx.phone}`, recipient_details: { name: tx.phone }, created_at: new Date().toISOString() };
         await afterSuccess(pin, r.message || `${tx.planName || "Data"} sent to ${tx.phone}.`, receipt);
       } else {
-        const r = await api.transfer({ recipient: tx.recipientTarget, amount: Number(tx.amount), pin, narration: tx.narration || "" });
+        const r = await api.transfer({ recipient: tx.recipientTarget, amount: Number(tx.amount), pin, narration: tx.narration || "", ...ft });
         try { await api.saveBeneficiary({ name: tx.recipientName, account_number_or_phone: tx.recipientTarget, service_type: "transfer" }); } catch (_) {}
         const receipt = { reference: r.reference, amount: tx.amount, fee: 0, status: "successful", category: "transfer_out",
           description: `Transfer to ${tx.recipientName}`, recipient_details: { name: tx.recipientName, wallet_number: tx.recipientTarget }, created_at: new Date().toISOString() };
@@ -66,7 +69,13 @@ export default function ConfirmTransferScreen({ navigation, route }) {
     } catch (e) {
       setPinOpen(false);
       const msg = e.message || "Please try again.";
-      if (/pin.*locked|locked.*pin/i.test(msg)) {
+      if (e.data && e.data.face_required) {
+        // Large transfer: quick live face scan, then send again with the one time face code.
+        Alert.alert("Face check needed", msg, [
+          { text: "Cancel", style: "cancel" },
+          { text: "Continue", onPress: () => setFace({ pin, amount: e.data.face_amount || tx.amount }) },
+        ]);
+      } else if (/pin.*locked|locked.*pin/i.test(msg)) {
         Alert.alert("PIN locked", msg, [
           { text: "Later", style: "cancel" }, { text: "Reset PIN", onPress: () => navigation.navigate("ForgotPin") }]);
       } else if (/tier\s*2|kyc|verification/i.test(msg)) {
@@ -156,7 +165,11 @@ export default function ConfirmTransferScreen({ navigation, route }) {
         </Pressable>
       </ScrollView>
 
-      <PinSheet visible={pinOpen} busy={busy} onClose={() => setPinOpen(false)} onSubmit={execute}
+      <FaceCheckModal visible={!!face} purpose="transfer" amount={face?.amount || 0}
+        onClose={() => setFace(null)}
+        onDone={(r) => { const p = face?.pin; setFace(null); if (p && r.face_token) execute(p, r.face_token); }} />
+
+      <PinSheet visible={pinOpen} busy={busy} onClose={() => setPinOpen(false)} onSubmit={(pin) => execute(pin)}
         title="Enter transaction PIN" subtitle={`${money(tx.amount)} • ${toName || "N/A"}`} />
     </View>
   );

@@ -8,6 +8,7 @@ import { api } from "../api/client";
 import AddressFields, { addressComplete } from "../components/AddressFields";
 import NinPhotoPicker, { appendPhoto } from "../components/NinPhotoPicker";
 import { fmtDob, isoDob, fromIso } from "../utils/dob";
+import FaceCheckModal from "../components/FaceCheckModal";
 
 export default function KycScreen({ navigation }) {
   const [loading, setLoading] = useState(true);
@@ -26,11 +27,15 @@ export default function KycScreen({ navigation }) {
   const [hasAddrDoc, setHasAddrDoc] = useState(false);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+  const [faceCfg, setFaceCfg] = useState({ enabled: false, required: false, done: false });
+  const [faceOk, setFaceOk] = useState(false);   // passed in this visit for the NIN typed
+  const [faceOpen, setFaceOpen] = useState(false);
 
   const load = useCallback(async () => {
     try {
       const r = await api.kycStatus();
       setTier2(!!r.is_tier2);
+      if (r.face) setFaceCfg({ enabled: !!r.face.enabled, required: !!r.face.required, done: !!r.face.done });
       setKycStatus(r.record?.status === "rejected" ? "rejected" : (r.kyc_status || r.record?.status || "unverified"));
       const rec = r.record || {};
       setHasPhoto(!!rec.has_photo);
@@ -66,6 +71,8 @@ export default function KycScreen({ navigation }) {
     if (dd > new Date()) return Alert.alert("Proof of address", "The document date cannot be in the future.");
     if (dd < limit) return Alert.alert("Proof of address", "The document must be dated within the last 3 months.");
     if (!addrDoc && !hasAddrDoc) return Alert.alert("Proof of address", "Add a clear photo of your proof of address.");
+    if (faceCfg.required && !faceOk && !faceCfg.done) return Alert.alert("Face scan needed", "Please do the live face scan before you submit.", [
+      { text: "Later", style: "cancel" }, { text: "Start face scan", onPress: startFace }]);
     setBusy(true);
     try {
       const fd = new FormData();
@@ -86,8 +93,18 @@ export default function KycScreen({ navigation }) {
       Alert.alert("Submitted", r.message || "Your Tier 2 KYC is under review.", [{ text: "OK", onPress: () => { setKycStatus("pending"); setReason(""); } }]);
     } catch (e) {
       const msg = e.message || "Could not submit. Please try again.";
+      if (e.data && e.data.needs_face) {
+        Alert.alert("Face scan needed", msg, [{ text: "Later", style: "cancel" }, { text: "Start face scan", onPress: startFace }]);
+        return;
+      }
       Alert.alert("Couldn't submit", msg);
     } finally { setBusy(false); }
+  };
+
+  const startFace = () => {
+    const n = nin.replace(/\D/g, "");
+    if (!/^\d{11}$/.test(n)) return Alert.alert("Enter your NIN", "Type your 11 digit NIN first. We match your face with your NIN photo.");
+    setFaceOpen(true);
   };
 
   const statusColor = tier2 ? C.mint : kycStatus === "pending" ? "#F5B942" : C.muted;
@@ -172,6 +189,22 @@ export default function KycScreen({ navigation }) {
             <NinPhotoPicker photo={addrDoc} onChange={setAddrDoc} required={!hasAddrDoc} label="Photo of your proof of address" fileName="address" what="document"
               note={hasAddrDoc && !addrDoc ? "A document is already on file. Add a new one only to replace it." : "Must show your name and the address above. Take a clear photo of the whole page."} />
 
+            {faceCfg.enabled && (
+              <>
+                <Text style={[styles.label, { marginTop: 22, color: C.text, fontWeight: "700" }]}>
+                  Live face scan{faceCfg.required ? " *" : ""}
+                </Text>
+                <View style={styles.faceBox}>
+                  <Ionicons name={faceOk ? "checkmark-circle" : "happy-outline"} size={26} color={faceOk ? C.mint : C.e1} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.faceT}>{faceOk ? "Face verified" : "Match your face with your NIN photo"}</Text>
+                    <Text style={styles.faceS}>{faceOk ? "You can now submit." : "Good light, no glasses or cap. Follow the moves on screen."}</Text>
+                  </View>
+                  <Pressable onPress={startFace} style={styles.faceBtn}><Text style={styles.faceBtnT}>{faceOk ? "Again" : "Start"}</Text></Pressable>
+                </View>
+              </>
+            )}
+
             <Text style={styles.note}>Your BVN and NIN are used only for identity verification and are stored securely.</Text>
 
             <Pressable onPress={submit} disabled={busy} style={{ marginTop: 18, opacity: busy ? 0.7 : 1 }}>
@@ -182,6 +215,10 @@ export default function KycScreen({ navigation }) {
           </>
         )}
       </ScrollView>
+
+      <FaceCheckModal visible={faceOpen} purpose="kyc" nin={nin.replace(/\D/g, "")}
+        onClose={() => setFaceOpen(false)}
+        onDone={() => { setFaceOpen(false); setFaceOk(true); Alert.alert("Face verified", "Your face matches your NIN photo. You can now submit."); }} />
     </KeyboardAvoidingView>
   );
 }
@@ -202,6 +239,11 @@ const styles = StyleSheet.create({
   label: { color: C.muted, fontSize: 12.5, marginTop: 16, marginBottom: 8 },
   input: { backgroundColor: C.ink2, borderWidth: 1, borderColor: C.line, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 14, color: C.text, fontSize: 16 },
   note: { color: C.muted, fontSize: 11.5, marginTop: 12, lineHeight: 17 },
+  faceBox: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: C.ink2, borderWidth: 1, borderColor: C.line, borderRadius: 14, padding: 14 },
+  faceT: { color: C.text, fontSize: 14, fontWeight: "700" },
+  faceS: { color: C.muted, fontSize: 12, marginTop: 2 },
+  faceBtn: { backgroundColor: C.e1, borderRadius: 11, paddingVertical: 9, paddingHorizontal: 16 },
+  faceBtnT: { color: "#fff", fontWeight: "700", fontSize: 13.5 },
   cta: { borderRadius: 15, paddingVertical: 16, alignItems: "center" },
   ctaT: { color: "#fff", fontSize: 16, fontWeight: "700" },
 });

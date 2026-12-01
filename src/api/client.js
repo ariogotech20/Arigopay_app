@@ -152,6 +152,9 @@ export const api = {
   kycStatus: () => request("/kyc/status"),
   // body is FormData: bvn, nin, house_no, street, city, state, nin_photo (file)
   kycSubmit: (body) => request("/kyc/submit", { method: "POST", body }),
+  // Live face scan (Youverify): link to open in a WebView, and what is switched on
+  faceLink: (body) => request("/face/link", { method: "POST", body }),
+  faceStatus: () => request("/face/status"),
   places: () => request("/places"),
   // Bank transfer (Tier 2)
   banks: () => request("/transfer/banks"),
